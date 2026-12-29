@@ -57,7 +57,7 @@ def download_day(target_date: dt.date):
 
 def main():
     # Örnek: Son 30 günü çek (tüm yıl için days=365 yapabilirsin)
-    days_back = 30
+    days_back = 365
     today = dt.date.today()
     total_saved = 0
 
