@@ -44,7 +44,7 @@ def map_surface(pist_text: str) -> str:
     if "sentetik" in t:
         return "S"
     if "çim" in t or "cim" in t:
-        return "C"
+        return "C"   # <-- Flutter ve build_tjk_priors.py 'Ç' kullanıyor!
     return "K"
 
 
@@ -137,23 +137,47 @@ def fetch_raw_workouts() -> dict[str, list[dict]]:
 def merge_and_save_workouts(new_raw_by_horse: dict[str, list[dict]], keep_days: int = 30):
     today = dt.date.today()
     existing: dict[str, dict] = {}
+    old_meta = {}
 
     if OUTPUT_JSON.exists():
         try:
             old_data = json.loads(OUTPUT_JSON.read_text(encoding="utf-8"))
+            old_meta = old_data.get("meta", {})
             existing = old_data.get("workouts", {})
         except Exception:
             existing = {}
 
-    # 1. Eski kayıtlardan sadece keep_days (30 gün) içinde olanları tut ve gün farkını güncelle
+    days_elapsed = 1
+    if old_meta.get("updated"):
+        try:
+            prev_date = dt.date.fromisoformat(old_meta["updated"])
+            days_elapsed = max(0, (today - prev_date).days)
+        except Exception:
+            days_elapsed = 1
+
     merged: dict[str, dict] = {}
     for horse, info in existing.items():
-        # Eğer önceki güncelleme tarihi varsa gün farkını ilerlet
-        prev_days = info.get("last_days_ago", 99)
-        updated_days = prev_days + 1
+        updated_days = info.get("last_days_ago", 99) + days_elapsed
         if updated_days <= keep_days:
             info["last_days_ago"] = updated_days
             merged[horse] = info
+
+    # 2. Yeni çekilen idmanları üstüne yaz / daha iyi dereceyle güncelle
+    for horse_name, wlist in new_raw_by_horse.items():
+        summary = compute_workout_bonus(wlist, today)
+        if not summary:
+            continue
+        key = norm_horse_name(horse_name)
+        merged[key] = summary
+
+    output = {
+        "meta": {"updated": today.isoformat(), "horses": len(merged)},
+        "workouts": merged,
+    }
+    OUTPUT_JSON.write_text(
+        json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print(f"Birleştirildi ve kaydedildi: {OUTPUT_JSON} ({len(merged)} at, {keep_days}g pencere)")
 
     # 2. Yeni çekilen idmanları üstüne yaz / daha iyi dereceyle güncelle
     for horse_name, wlist in new_raw_by_horse.items():
