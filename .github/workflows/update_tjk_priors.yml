@@ -27,16 +27,17 @@ jobs:
       - name: Kütüphaneleri yükle
         run: pip install requests pandas numpy
 
-      - name: Fetch & Build fg_tjk_priors.json
+      - name: Fetch & Build Priors + Workouts
         run: |
           mkdir -p tjk_results
           python fetch_tjk_results.py
           python build_tjk_priors.py
+          python fetch_tjk_workouts.py
 
       - name: Güncel dosyaları kaydet
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add tjk_results/ fg_tjk_priors.json
-          git diff --staged --quiet || git commit -m "TJK priors güncellendi"
+          git add tjk_results/ fg_tjk_priors.json fg_tjk_workouts.json
+          git diff --staged --quiet || git commit -m "TJK priors ve workouts güncellendi"
           git push
