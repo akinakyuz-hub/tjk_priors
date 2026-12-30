@@ -76,9 +76,8 @@ def save_workouts_json(raw_by_horse: dict[str, list[dict]]):
         json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     print(f"Kaydedildi: {OUTPUT_JSON} ({output['meta']['horses']} at)")
-    def fetch_raw_workouts() -> dict[str, list[dict]]:
-    # TODO: İleride TJK idman sayfasından/CSV'den gerçek veriyi buraya çekeceksin.
-    # Şimdilik boru hattının (GitHub Actions -> JSON) sorunsuz çalıştığını doğrulamak için örnek veri.
+
+def fetch_raw_workouts() -> dict[str, list[dict]]:
     today = dt.date.today().isoformat()
     return {
         "MUKATOVİÇ": [
@@ -98,4 +97,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main()    
