@@ -3,7 +3,11 @@ import json
 import re
 from pathlib import Path
 
+import requests
+from bs4 import BeautifulSoup
+
 OUTPUT_JSON = Path("fg_tjk_workouts.json")
+TJK_IDMAN_URL = "https://www.tjk.org/TR/YarisSever/Query/Page/IdmanIstatistikleri"
 
 
 def norm_horse_name(name: str) -> str:
@@ -16,21 +20,36 @@ def norm_horse_name(name: str) -> str:
 
 def parse_time_to_seconds(time_str: str) -> float | None:
     """'0.24.5' veya '0:52.30' gibi idman derecelerini saniyeye çevirir."""
+    if not time_str:
+        return None
     m = re.search(r"(\d+)[.:](\d+)(?:[.,](\d+))?", time_str.strip())
     if not m:
         return None
     p1 = int(m.group(1))
     p2 = int(m.group(2))
     p3 = int(m.group(3)) if m.group(3) else 0
-    # 0.24.5 -> 24.5 sn, 1.05.2 -> 65.2 sn
     return round(p1 * 60 + p2 + (p3 / (10 ** len(m.group(3))) if m.group(3) else 0), 2)
 
 
+def parse_tjk_date(date_str: str) -> str | None:
+    """'30.12.2026' -> '2026-12-30'"""
+    m = re.search(r"(\d{2})\.(\d{2})\.(\d{4})", date_str.strip())
+    if not m:
+        return None
+    return f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+
+
+def map_surface(pist_text: str) -> str:
+    t = pist_text.lower()
+    if "sentetik" in t:
+        return "S"
+    if "çim" in t or "cim" in t:
+        return "C"
+    return "K"
+
+
 def compute_workout_bonus(workouts: list[dict], today: dt.date) -> dict | None:
-    """
-    Son 14 gündeki en iyi 400m ve 800m işleri bulup
-    sadece temiz ve güncel olanlara özet çıkarır.
-    """
+    """Son 14 gündeki en iyi 400m ve 800m işleri bulup özet çıkarır."""
     recent = []
     for w in workouts:
         w_date = dt.date.fromisoformat(w["date"])
@@ -41,6 +60,10 @@ def compute_workout_bonus(workouts: list[dict], today: dt.date) -> dict | None:
     if not recent:
         return None
 
+    # En güncel işin pistini al
+    recent.sort(key=lambda x: x[0])
+    latest_surface = recent[0][1].get("surface", "K")
+
     best_400 = min(
         (w["sec_400"] for _, w in recent if w.get("sec_400")),
         default=None,
@@ -49,14 +72,66 @@ def compute_workout_bonus(workouts: list[dict], today: dt.date) -> dict | None:
         (w["sec_800"] for _, w in recent if w.get("sec_800")),
         default=None,
     )
-    min_days = min(d for d, _ in recent)
+    min_days = recent[0][0]
 
     return {
         "last_days_ago": min_days,
         "best_400": best_400,
         "best_800": best_800,
-        "surface": recent[0][1].get("surface", "K"),
+        "surface": latest_surface,
     }
+
+
+def fetch_raw_workouts() -> dict[str, list[dict]]:
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        )
+    }
+    raw_by_horse: dict[str, list[dict]] = {}
+
+    try:
+        resp = requests.get(TJK_IDMAN_URL, headers=headers, timeout=25)
+        resp.raise_for_status()
+        soup = BeautifulSoup(resp.text, "html.parser")
+    except Exception as e:
+        print(f"TJK idman sayfası çekilemedi: {e}")
+        return raw_by_horse
+
+    rows = soup.select("table tbody tr")
+    for tr in rows:
+        cols = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
+        # Beklenen minimum sütun sayısı (At Adı ... İ. Tarihi, İ. Hip., P.Dur, Pist ...)
+        if len(cols) < 16:
+            continue
+
+        horse_name = cols[0]
+        if not horse_name:
+            continue
+
+        sec_800 = parse_time_to_seconds(cols[7]) if len(cols) > 7 else None
+        sec_400 = parse_time_to_seconds(cols[9]) if len(cols) > 9 else None
+        date_iso = parse_tjk_date(cols[12]) if len(cols) > 12 else None
+        surface = map_surface(cols[15]) if len(cols) > 15 else "K"
+
+        if not date_iso:
+            continue
+        # Sadece 400m veya 800m derecesi olan anlamlı işleri al (boş kenterleri ele)
+        if sec_400 is None and sec_800 is None:
+            continue
+
+        norm_name = norm_horse_name(horse_name)
+        raw_by_horse.setdefault(norm_name, []).append(
+            {
+                "date": date_iso,
+                "sec_400": sec_400,
+                "sec_800": sec_800,
+                "surface": surface,
+            }
+        )
+
+    return raw_by_horse
 
 
 def save_workouts_json(raw_by_horse: dict[str, list[dict]]):
@@ -77,24 +152,14 @@ def save_workouts_json(raw_by_horse: dict[str, list[dict]]):
     )
     print(f"Kaydedildi: {OUTPUT_JSON} ({output['meta']['horses']} at)")
 
-def fetch_raw_workouts() -> dict[str, list[dict]]:
-    today = dt.date.today().isoformat()
-    return {
-        "MUKATOVİÇ": [
-            {
-                "date": today,
-                "sec_400": 26.2,
-                "sec_800": 54.8,
-                "surface": "S",
-            }
-        ]
-    }
-
 
 def main():
     raw_by_horse = fetch_raw_workouts()
-    save_workouts_json(raw_by_horse)
+    if raw_by_horse:
+        save_workouts_json(raw_by_horse)
+    else:
+        print("Uyarı: Yeni idman verisi çekilemedi, mevcut dosya korunuyor.")
 
 
 if __name__ == "__main__":
-    main()    
+    main()
