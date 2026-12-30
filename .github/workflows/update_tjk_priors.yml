@@ -25,7 +25,7 @@ jobs:
           python-version: '3.11'
 
       - name: Kütüphaneleri yükle
-        run: pip install requests pandas numpy
+        run: pip install requests pandas numpy beautifulsoup4
 
       - name: Fetch & Build Priors + Workouts
         run: |
