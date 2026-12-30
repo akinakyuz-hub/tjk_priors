@@ -134,29 +134,49 @@ def fetch_raw_workouts() -> dict[str, list[dict]]:
     return raw_by_horse
 
 
-def save_workouts_json(raw_by_horse: dict[str, list[dict]]):
+def merge_and_save_workouts(new_raw_by_horse: dict[str, list[dict]], keep_days: int = 30):
     today = dt.date.today()
-    output = {
-        "meta": {"updated": today.isoformat(), "horses": 0},
-        "workouts": {},
-    }
+    existing: dict[str, dict] = {}
 
-    for horse_name, wlist in raw_by_horse.items():
+    if OUTPUT_JSON.exists():
+        try:
+            old_data = json.loads(OUTPUT_JSON.read_text(encoding="utf-8"))
+            existing = old_data.get("workouts", {})
+        except Exception:
+            existing = {}
+
+    # 1. Eski kayıtlardan sadece keep_days (30 gün) içinde olanları tut ve gün farkını güncelle
+    merged: dict[str, dict] = {}
+    for horse, info in existing.items():
+        # Eğer önceki güncelleme tarihi varsa gün farkını ilerlet
+        prev_days = info.get("last_days_ago", 99)
+        updated_days = prev_days + 1
+        if updated_days <= keep_days:
+            info["last_days_ago"] = updated_days
+            merged[horse] = info
+
+    # 2. Yeni çekilen idmanları üstüne yaz / daha iyi dereceyle güncelle
+    for horse_name, wlist in new_raw_by_horse.items():
         summary = compute_workout_bonus(wlist, today)
-        if summary:
-            output["workouts"][norm_horse_name(horse_name)] = summary
+        if not summary:
+            continue
+        key = norm_horse_name(horse_name)
+        merged[key] = summary
 
-    output["meta"]["horses"] = len(output["workouts"])
+    output = {
+        "meta": {"updated": today.isoformat(), "horses": len(merged)},
+        "workouts": merged,
+    }
     OUTPUT_JSON.write_text(
         json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    print(f"Kaydedildi: {OUTPUT_JSON} ({output['meta']['horses']} at)")
+    print(f"Birleştirildi ve kaydedildi: {OUTPUT_JSON} ({len(merged)} at, {keep_days}g pencere)")
 
 
 def main():
     raw_by_horse = fetch_raw_workouts()
     if raw_by_horse:
-        save_workouts_json(raw_by_horse)
+        merge_and_save_workouts(raw_by_horse)
     else:
         print("Uyarı: Yeni idman verisi çekilemedi, mevcut dosya korunuyor.")
 
