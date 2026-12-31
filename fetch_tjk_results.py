@@ -1,23 +1,23 @@
 import datetime as dt
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 RESULTS_DIR = Path("tjk_results")
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
-# TJK'nın en sık yarış yapılan hipodromları (tarihe göre CSV indirir; o gün yarış yoksa boş/404 döner)
 CITIES = [
-    ("Adana", "Adana"),
-    ("Ankara", "Ankara"),
-    ("Antalya", "Antalya"),
-    ("Bursa", "Bursa"),
-    ("Diyarbakir", "Diyarbakır"),
-    ("Elazig", "Elazığ"),
-    ("Istanbul", "İstanbul"),
-    ("Izmir", "İzmir"),
-    ("Kocaeli", "Kocaeli"),
-    ("Sanliurfa", "Şanlıurfa"),
+    "Adana",
+    "Ankara",
+    "Antalya",
+    "Bursa",
+    "Diyarbakır",
+    "Elazığ",
+    "İstanbul",
+    "İzmir",
+    "Kocaeli",
+    "Şanlıurfa",
 ]
 
 HEADERS = {
@@ -30,13 +30,17 @@ def download_day(target_date: dt.date):
     date_file = target_date.strftime("%d.%m.%Y")
     saved = 0
 
-    for url_city, file_city in CITIES:
-        out_path = RESULTS_DIR / f"{date_file}-{file_city}-GunlukYarisSonuclari-TR.csv"
+    for city in CITIES:
+        out_path = RESULTS_DIR / f"{date_file}-{city}-GunlukYarisSonuclari-TR.csv"
         if out_path.exists() and out_path.stat().st_size > 200:
             continue
 
-        # TJK resmi CDN sonuç CSV yolu
-        url = f"https://medya-cdn.tjk.org/raporftp/TJKPDF/{date_path}/CSV/GunlukYarisSonuclari/{date_file}-{url_city}-GunlukYarisSonuclari-TR.csv"
+        # Türkçe karakterleri URL-encode et (Örn: İstanbul -> %C4%B0stanbul)
+        encoded_city = urllib.parse.quote(city)
+        url = (
+            f"https://medya-cdn.tjk.org/raporftp/TJKPDF/{date_path}"
+            f"/CSV/GunlukYarisSonuclari/{date_file}-{encoded_city}-GunlukYarisSonuclari-TR.csv"
+        )
         req = urllib.request.Request(url, headers=HEADERS)
 
         try:
@@ -47,10 +51,9 @@ def download_day(target_date: dt.date):
                     print(f"[İNDİRİLDİ] {out_path.name}")
                     saved += 1
         except Exception:
-            # O gün o şehirde yarış yoksa veya 404 dönerse sessizce geç
             pass
 
-        time.sleep(0.15)  # TJK sunucusunu yormamak için küçük bekleme
+        time.sleep(0.15)
 
     return saved
 
