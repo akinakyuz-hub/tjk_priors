@@ -4021,5 +4021,53 @@
     "ÖZBENAH|S": 0.0905,
     "VİRA VİRA|K": 0.162,
     "CUNDAVİLLA|K": 0.0905
+  },
+  "calibration": {
+    "global_fav_win_rate": 0.35,
+    "city_beta": {
+      "ADANA": 1.048,
+      "ANKARA": 1.017,
+      "ANTALYA": 1.017,
+      "BURSA": 0.948,
+      "KOCAELI": 0.953
+    },
+    "field_size_beta": {
+      "huge_15+": 0.866,
+      "large_12_14": 0.901,
+      "medium_8_11": 1.0,
+      "small_<=7": 1.114
+    },
+    "city_report": {
+      "ADANA": {
+        "races": 753,
+        "fav_win_rate": 0.385,
+        "avg_winner_odds": 52.73,
+        "beta_mult": 1.048
+      },
+      "ANKARA": {
+        "races": 712,
+        "fav_win_rate": 0.362,
+        "avg_winner_odds": 52.57,
+        "beta_mult": 1.017
+      },
+      "ANTALYA": {
+        "races": 394,
+        "fav_win_rate": 0.363,
+        "avg_winner_odds": 52.58,
+        "beta_mult": 1.017
+      },
+      "BURSA": {
+        "races": 751,
+        "fav_win_rate": 0.313,
+        "avg_winner_odds": 49.14,
+        "beta_mult": 0.948
+      },
+      "KOCAELI": {
+        "races": 377,
+        "fav_win_rate": 0.316,
+        "avg_winner_odds": 48.59,
+        "beta_mult": 0.953
+      }
+    }
   }
 }

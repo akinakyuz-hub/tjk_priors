@@ -1,13 +1,301 @@
 {
   "meta": {
-    "updated": "2026-12-30",
-    "horses": 1
+    "updated": "2026-12-31",
+    "horses": 49
   },
   "workouts": {
     "MUKATOVİÇ": {
-      "last_days_ago": 0,
+      "last_days_ago": 1,
       "best_400": 26.2,
       "best_800": 54.8,
+      "surface": "S"
+    },
+    "MACERAPEREST": {
+      "last_days_ago": 0,
+      "best_400": 27.8,
+      "best_800": null,
+      "surface": "K"
+    },
+    "BEGİHAN": {
+      "last_days_ago": 0,
+      "best_400": 30.5,
+      "best_800": null,
+      "surface": "K"
+    },
+    "RACİH": {
+      "last_days_ago": 0,
+      "best_400": 28.8,
+      "best_800": 59.2,
+      "surface": "K"
+    },
+    "SAÇANŞAH": {
+      "last_days_ago": 0,
+      "best_400": 27.5,
+      "best_800": null,
+      "surface": "K"
+    },
+    "ASİ KADIN": {
+      "last_days_ago": 0,
+      "best_400": 29.5,
+      "best_800": 57.5,
+      "surface": "K"
+    },
+    "SERPENÇE": {
+      "last_days_ago": 0,
+      "best_400": 27.6,
+      "best_800": null,
+      "surface": "K"
+    },
+    "ARDA JR": {
+      "last_days_ago": 0,
+      "best_400": 23.5,
+      "best_800": null,
+      "surface": "K"
+    },
+    "DON ÇİÇİ": {
+      "last_days_ago": 0,
+      "best_400": 25.0,
+      "best_800": null,
+      "surface": "K"
+    },
+    "SERVER BEYİM": {
+      "last_days_ago": 0,
+      "best_400": 29.4,
+      "best_800": null,
+      "surface": "K"
+    },
+    "MUTLU BAHAR": {
+      "last_days_ago": 0,
+      "best_400": 27.5,
+      "best_800": 55.6,
+      "surface": "K"
+    },
+    "JOYFUL KING": {
+      "last_days_ago": 0,
+      "best_400": 24.7,
+      "best_800": null,
+      "surface": "K"
+    },
+    "QUEEN HANIM": {
+      "last_days_ago": 0,
+      "best_400": 28.0,
+      "best_800": null,
+      "surface": "K"
+    },
+    "MARMARALI": {
+      "last_days_ago": 0,
+      "best_400": 25.8,
+      "best_800": null,
+      "surface": "S"
+    },
+    "TEYAR": {
+      "last_days_ago": 0,
+      "best_400": 28.7,
+      "best_800": 57.0,
+      "surface": "K"
+    },
+    "NATROSE": {
+      "last_days_ago": 0,
+      "best_400": 28.0,
+      "best_800": 56.2,
+      "surface": "K"
+    },
+    "RAPID SHOT": {
+      "last_days_ago": 0,
+      "best_400": 24.5,
+      "best_800": null,
+      "surface": "S"
+    },
+    "GÜZELNİSA": {
+      "last_days_ago": 0,
+      "best_400": 28.0,
+      "best_800": 56.2,
+      "surface": "K"
+    },
+    "GÜZEL DEFNE": {
+      "last_days_ago": 0,
+      "best_400": 28.0,
+      "best_800": null,
+      "surface": "K"
+    },
+    "ART OF VICTORY": {
+      "last_days_ago": 0,
+      "best_400": 24.7,
+      "best_800": null,
+      "surface": "K"
+    },
+    "EYLÜLSEL": {
+      "last_days_ago": 0,
+      "best_400": 28.5,
+      "best_800": 56.0,
+      "surface": "K"
+    },
+    "SİYAH KUŞ": {
+      "last_days_ago": 0,
+      "best_400": 28.6,
+      "best_800": null,
+      "surface": "K"
+    },
+    "SHINO": {
+      "last_days_ago": 0,
+      "best_400": 22.8,
+      "best_800": null,
+      "surface": "S"
+    },
+    "TALİHLİ KIZ": {
+      "last_days_ago": 0,
+      "best_400": 29.0,
+      "best_800": null,
+      "surface": "K"
+    },
+    "BEMBEYAZ ADAM": {
+      "last_days_ago": 0,
+      "best_400": 27.6,
+      "best_800": null,
+      "surface": "K"
+    },
+    "MARISCAL": {
+      "last_days_ago": 0,
+      "best_400": 25.0,
+      "best_800": null,
+      "surface": "K"
+    },
+    "İZGİOĞLU": {
+      "last_days_ago": 0,
+      "best_400": 27.6,
+      "best_800": null,
+      "surface": "K"
+    },
+    "SARILAR KIZI": {
+      "last_days_ago": 0,
+      "best_400": 24.4,
+      "best_800": 50.2,
+      "surface": "K"
+    },
+    "URAZ": {
+      "last_days_ago": 0,
+      "best_400": 29.0,
+      "best_800": null,
+      "surface": "K"
+    },
+    "SEVOLA": {
+      "last_days_ago": 0,
+      "best_400": 30.0,
+      "best_800": null,
+      "surface": "K"
+    },
+    "RICHWOOD": {
+      "last_days_ago": 0,
+      "best_400": 25.0,
+      "best_800": 51.0,
+      "surface": "K"
+    },
+    "GÜNDOĞMUŞ": {
+      "last_days_ago": 0,
+      "best_400": 29.6,
+      "best_800": null,
+      "surface": "K"
+    },
+    "ARNAVUT KIZ": {
+      "last_days_ago": 0,
+      "best_400": 22.8,
+      "best_800": null,
+      "surface": "S"
+    },
+    "ZAFER YAĞMURU": {
+      "last_days_ago": 0,
+      "best_400": 28.5,
+      "best_800": null,
+      "surface": "K"
+    },
+    "ZÜMRÜTCAN": {
+      "last_days_ago": 0,
+      "best_400": 33.0,
+      "best_800": null,
+      "surface": "K"
+    },
+    "KOÇAKTAY": {
+      "last_days_ago": 0,
+      "best_400": 24.0,
+      "best_800": 49.5,
+      "surface": "K"
+    },
+    "BEETHOVEN": {
+      "last_days_ago": 0,
+      "best_400": 23.5,
+      "best_800": null,
+      "surface": "K"
+    },
+    "ÇİĞDEMLİ": {
+      "last_days_ago": 0,
+      "best_400": 27.8,
+      "best_800": null,
+      "surface": "K"
+    },
+    "TAMADE": {
+      "last_days_ago": 0,
+      "best_400": 29.4,
+      "best_800": 58.4,
+      "surface": "K"
+    },
+    "ÖZERSOY": {
+      "last_days_ago": 0,
+      "best_400": 29.0,
+      "best_800": 58.5,
+      "surface": "K"
+    },
+    "ÇİRKİN VE GÜZEL": {
+      "last_days_ago": 0,
+      "best_400": 31.0,
+      "best_800": null,
+      "surface": "K"
+    },
+    "BAŞARAN TAY": {
+      "last_days_ago": 0,
+      "best_400": 28.5,
+      "best_800": 58.0,
+      "surface": "K"
+    },
+    "AKÇALIKIZ": {
+      "last_days_ago": 0,
+      "best_400": 28.5,
+      "best_800": 58.0,
+      "surface": "K"
+    },
+    "CASSIUS WIND": {
+      "last_days_ago": 0,
+      "best_400": 25.0,
+      "best_800": 50.0,
+      "surface": "S"
+    },
+    "SALAMCI HAYRETTİN": {
+      "last_days_ago": 0,
+      "best_400": 28.6,
+      "best_800": 57.2,
+      "surface": "K"
+    },
+    "THIEF IN MARRAKESH": {
+      "last_days_ago": 0,
+      "best_400": 24.6,
+      "best_800": null,
+      "surface": "K"
+    },
+    "DİLFER": {
+      "last_days_ago": 0,
+      "best_400": 27.8,
+      "best_800": null,
+      "surface": "K"
+    },
+    "BÜYÜK PEHLİVAN": {
+      "last_days_ago": 0,
+      "best_400": 28.4,
+      "best_800": null,
+      "surface": "K"
+    },
+    "TURNADAĞ": {
+      "last_days_ago": 0,
+      "best_400": 26.8,
+      "best_800": null,
       "surface": "S"
     }
   }
