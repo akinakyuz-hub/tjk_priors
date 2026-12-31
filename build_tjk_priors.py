@@ -1,8 +1,10 @@
-import csv
+from __future__ import annotations
+
 import json
 import os
 import re
 from collections import defaultdict
+from datetime import datetime
 from pathlib import Path
 
 # Geçmiş sonuç CSV'lerinin durduğu klasör
@@ -13,6 +15,21 @@ OUTPUT_JSON = Path("fg_tjk_priors.json")
 K_JOCKEY_SURFACE = 40.0
 K_TRAINER = 40.0
 K_DAM_SURFACE = 25.0
+
+# Zaman aşımı (Time Decay) yarı ömürleri (gün)
+HALF_LIFE_JOCKEY_TRAINER = 180.0  # Jokey ve antrenör formu için 6 ay
+HALF_LIFE_DAM = 730.0             # Anne hattı için 2 yıl
+
+# Antrenör sözlüğünden temizlenecek jenerik/gürültülü kayıtlar
+NOISE_TRAINERS = {
+    "AT SAHIBI",
+    "AT SAHIBI VEKILI",
+    "SAHIBI",
+    "VEKILI",
+    "BOS",
+    "YOK",
+    "",
+}
 
 # Türkçe -> ASCII dönüşüm tablosu (İ/ı/Ş/Ğ/Ü/Ö/Ç uyuşmazlıklarını önler)
 TR_TRANS = str.maketrans({
@@ -33,6 +50,10 @@ def norm_key(text: str) -> str:
     s = re.sub(r"\bAP\b", "", s)
     s = re.sub(r"\s+", " ", s).strip()
     return s
+
+
+def is_valid_trainer(name: str) -> bool:
+    return name not in NOISE_TRAINERS and len(name) > 2
 
 
 def detect_surface(header_line: str) -> str:
@@ -75,6 +96,24 @@ def extract_city_from_filename(filename: str) -> str:
     return norm_key(raw)
 
 
+def extract_date_from_filename(filename: str) -> datetime | None:
+    # Örn: "30.12.2026-Şanlıurfa-GunlukYarisSonuclari-TR.csv"
+    m = re.match(r"^(\d{2})\.(\d{2})\.(\d{4})", filename)
+    if m:
+        try:
+            return datetime(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        except ValueError:
+            return None
+    return None
+
+
+def decay_weight(race_date: datetime | None, ref_date: datetime, half_life: float) -> float:
+    if race_date is None:
+        return 1.0
+    delta_days = max(0, (ref_date - race_date).days)
+    return 2.0 ** (-delta_days / half_life)
+
+
 def record_race_calibration(city: str, runners: list[dict], cal_stats: dict):
     """
     runners: [{'rank': int, 'agf': float|None, 'odds': float|None}, ...]
@@ -109,12 +148,16 @@ def record_race_calibration(city: str, runners: list[dict], cal_stats: dict):
     f["fav_wins"] += fav_won
 
 
-def parse_result_csv(path: Path, stats: dict, cal_stats: dict):
+def parse_result_csv(path: Path, stats: dict, cal_stats: dict, ref_date: datetime):
     """Tek bir TJK sonuç CSV dosyasını okuyup sayaçları ve kalibrasyon verisini günceller."""
     with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
         lines = [line.strip() for line in f if line.strip()]
 
     city = extract_city_from_filename(path.name)
+    race_date = extract_date_from_filename(path.name)
+    w_jt = decay_weight(race_date, ref_date, HALF_LIFE_JOCKEY_TRAINER)
+    w_dam = decay_weight(race_date, ref_date, HALF_LIFE_DAM)
+
     current_surface = "K"
     in_race = False
     race_runners: list[dict] = []
@@ -141,8 +184,7 @@ def parse_result_csv(path: Path, stats: dict, cal_stats: dict):
             rank = int(cols[0])
             is_win = 1 if rank == 1 else 0
 
-            # DİKKAT: Sütun indeksleri TJK CSV başlık satırına göre doğrulanmalıdır.
-            # Anne=4, Jokey=6, Antrenör=8, AGF=10, Ganyan=13 (farklıysa CSV başlığından kontrol et)
+            # Anne=4, Jokey=6, Antrenör=8, AGF=10, Ganyan=13
             dam = norm_key(cols[4]) if len(cols) > 4 else ""
             jockey = norm_key(cols[6]) if len(cols) > 6 else ""
             trainer = norm_key(cols[8]) if len(cols) > 8 else ""
@@ -153,27 +195,39 @@ def parse_result_csv(path: Path, stats: dict, cal_stats: dict):
 
             stats["total_runs"] += 1
             stats["total_wins"] += is_win
+            stats["surface_runs"][current_surface] += 1
+            stats["surface_wins"][current_surface] += is_win
 
+            # [weighted_wins, weighted_runs, raw_wins, raw_runs]
             if jockey:
                 key = f"{jockey}|{current_surface}"
-                stats["jockey_surface"][key][0] += is_win
-                stats["jockey_surface"][key][1] += 1
+                s = stats["jockey_surface"][key]
+                s[0] += is_win * w_jt
+                s[1] += w_jt
+                s[2] += is_win
+                s[3] += 1
 
-            if trainer:
-                stats["trainer"][trainer][0] += is_win
-                stats["trainer"][trainer][1] += 1
+            if trainer and is_valid_trainer(trainer):
+                s = stats["trainer"][trainer]
+                s[0] += is_win * w_jt
+                s[1] += w_jt
+                s[2] += is_win
+                s[3] += 1
 
             if dam:
                 key = f"{dam}|{current_surface}"
-                stats["dam_surface"][key][0] += is_win
-                stats["dam_surface"][key][1] += 1
+                s = stats["dam_surface"][key]
+                s[0] += is_win * w_dam
+                s[1] += w_dam
+                s[2] += is_win
+                s[3] += 1
 
     if race_runners:
         record_race_calibration(city, race_runners, cal_stats)
 
 
-def bayesian_rate(wins: int, runs: int, prior_p: float, k: float) -> float:
-    return round((wins + k * prior_p) / (runs + k), 4)
+def bayesian_rate(w_wins: float, w_runs: float, prior_p: float, k: float) -> float:
+    return round((w_wins + k * prior_p) / (w_runs + k), 4)
 
 
 def finalize_beta_multipliers(cal_stats: dict, min_races: int = 40) -> dict:
@@ -224,9 +278,11 @@ def main():
     stats = {
         "total_runs": 0,
         "total_wins": 0,
-        "jockey_surface": defaultdict(lambda: [0, 0]),
-        "trainer": defaultdict(lambda: [0, 0]),
-        "dam_surface": defaultdict(lambda: [0, 0]),
+        "surface_runs": defaultdict(int),
+        "surface_wins": defaultdict(int),
+        "jockey_surface": defaultdict(lambda: [0.0, 0.0, 0, 0]),
+        "trainer": defaultdict(lambda: [0.0, 0.0, 0, 0]),
+        "dam_surface": defaultdict(lambda: [0.0, 0.0, 0, 0]),
     }
     cal_stats = {
         "global_races": 0,
@@ -239,48 +295,66 @@ def main():
         print(f"Klasör bulunamadı: {RESULTS_DIR}. Önce sonuç CSV'lerini buraya koyun.")
         return
 
+    ref_date = datetime.now()
     files = sorted(RESULTS_DIR.glob("*.csv"))
     for fp in files:
-        parse_result_csv(fp, stats, cal_stats)
+        parse_result_csv(fp, stats, cal_stats, ref_date)
 
     if stats["total_runs"] == 0:
         print("İşlenecek sonuç satırı bulunamadı.")
         return
 
     global_p = stats["total_wins"] / stats["total_runs"]
+    surface_baselines = {
+        surf: round(stats["surface_wins"][surf] / max(1, stats["surface_runs"][surf]), 4)
+        for surf in ("K", "S", "Ç")
+    }
 
     output = {
         "meta": {
             "files_processed": len(files),
             "total_runs": stats["total_runs"],
             "global_win_rate": round(global_p, 4),
+            "surface_baselines": surface_baselines,
         },
         "jockey_surface": {},
         "trainer": {},
         "dam_surface": {},
     }
 
-    for key, (w, n) in stats["jockey_surface"].items():
-        if n >= 5:
-            output["jockey_surface"][key] = bayesian_rate(w, n, global_p, K_JOCKEY_SURFACE)
+    # Format: [decayed_win_rate, raw_runs, raw_wins]
+    for key, (ww, wr, rw, rn) in stats["jockey_surface"].items():
+        if rn >= 5:
+            surf = key.split("|")[-1]
+            p0 = surface_baselines.get(surf, global_p)
+            output["jockey_surface"][key] = [bayesian_rate(ww, wr, p0, K_JOCKEY_SURFACE), rn, rw]
 
-    for key, (w, n) in stats["trainer"].items():
-        if n >= 5:
-            output["trainer"][key] = bayesian_rate(w, n, global_p, K_TRAINER)
+    for key, (ww, wr, rw, rn) in stats["trainer"].items():
+        if rn >= 5:
+            output["trainer"][key] = [bayesian_rate(ww, wr, global_p, K_TRAINER), rn, rw]
 
-    for key, (w, n) in stats["dam_surface"].items():
-        if n >= 3:
-            output["dam_surface"][key] = bayesian_rate(w, n, global_p, K_DAM_SURFACE)
+    for key, (ww, wr, rw, rn) in stats["dam_surface"].items():
+        if rn >= 10:  # Overfitting önlemi: en az 10 koşu
+            surf = key.split("|")[-1]
+            p0 = surface_baselines.get(surf, global_p)
+            output["dam_surface"][key] = [bayesian_rate(ww, wr, p0, K_DAM_SURFACE), rn, rw]
 
     cal = finalize_beta_multipliers(cal_stats)
     output["calibration"] = cal
 
-    with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
-        json.dump(output, f, ensure_ascii=False, indent=2)
+    # Atomik JSON yazma ve doğrulama
+    temp_json = OUTPUT_JSON.with_suffix(".tmp")
+    with open(temp_json, "w", encoding="utf-8") as f:
+        json.dump(output, f, ensure_ascii=False, separators=(",", ":"))
+
+    with open(temp_json, "r", encoding="utf-8") as f:
+        json.load(f)
+
+    os.replace(temp_json, OUTPUT_JSON)
 
     print(
         f"Tamamlandı: {OUTPUT_JSON} ({len(files)} dosya, "
-        f"global kazanma oranı: %{global_p*100:.2f}, "
+        f"global kazanma oranı: %{global_p * 100:.2f}, "
         f"kalibrasyon yarışı: {cal_stats['global_races']})"
     )
 
