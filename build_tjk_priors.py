@@ -86,7 +86,7 @@ def parse_result_csv(path: Path, stats: dict):
             jockey = norm_key(cols[6]) if len(cols) > 6 else ""
             trainer = norm_key(cols[8]) if len(cols) > 8 else ""
             agf = parse_agf_percent(cols[10]) if len(cols) > 10 else None
-            odds = parse_odds(cols[11]) if len(cols) > 11 else None
+            odds = parse_odds(cols[13]) if len(cols) > 13 else None
 
             race_runners.append({"rank": rank, "agf": agf, "odds": odds})
 
