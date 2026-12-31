@@ -9,10 +9,19 @@ from bs4 import BeautifulSoup
 OUTPUT_JSON = Path("fg_tjk_workouts.json")
 TJK_IDMAN_URL = "https://www.tjk.org/TR/YarisSever/Query/Page/IdmanIstatistikleri"
 
+TR_TRANS = str.maketrans({
+    "İ": "I", "I": "I", "ı": "I", "i": "I",
+    "Ş": "S", "ş": "S",
+    "Ğ": "G", "ğ": "G",
+    "Ü": "U", "ü": "U",
+    "Ö": "O", "ö": "O",
+    "Ç": "C", "ç": "C",
+})
+
 
 def norm_horse_name(name: str) -> str:
     """Bültendeki at adıyla birebir eşleşmesi için sadeleştirir."""
-    s = name.upper().strip()
+    s = name.translate(TR_TRANS).upper().strip()
     s = re.sub(r"\b(SKG|SK|KG|DB|GKR|K|YP|BB|TGK|OG)\b", "", s)
     s = re.sub(r"\s+", " ", s).strip()
     return s
@@ -44,7 +53,7 @@ def map_surface(pist_text: str) -> str:
     if "sentetik" in t:
         return "S"
     if "çim" in t or "cim" in t:
-        return "C"   # <-- Flutter ve build_tjk_priors.py 'Ç' kullanıyor!
+        return "Ç"
     return "K"
 
 
@@ -60,7 +69,6 @@ def compute_workout_bonus(workouts: list[dict], today: dt.date) -> dict | None:
     if not recent:
         return None
 
-    # En güncel işin pistini al
     recent.sort(key=lambda x: x[0])
     latest_surface = recent[0][1].get("surface", "K")
 
@@ -80,6 +88,14 @@ def compute_workout_bonus(workouts: list[dict], today: dt.date) -> dict | None:
         "best_800": best_800,
         "surface": latest_surface,
     }
+
+
+def _pick_better_time(old_val: float | None, new_val: float | None) -> float | None:
+    if old_val is None:
+        return new_val
+    if new_val is None:
+        return old_val
+    return min(old_val, new_val)
 
 
 def fetch_raw_workouts() -> dict[str, list[dict]]:
@@ -102,7 +118,6 @@ def fetch_raw_workouts() -> dict[str, list[dict]]:
     rows = soup.select("table tbody tr")
     for tr in rows:
         cols = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
-        # Beklenen minimum sütun sayısı (At Adı ... İ. Tarihi, İ. Hip., P.Dur, Pist ...)
         if len(cols) < 16:
             continue
 
@@ -115,10 +130,7 @@ def fetch_raw_workouts() -> dict[str, list[dict]]:
         date_iso = parse_tjk_date(cols[12]) if len(cols) > 12 else None
         surface = map_surface(cols[15]) if len(cols) > 15 else "K"
 
-        if not date_iso:
-            continue
-        # Sadece 400m veya 800m derecesi olan anlamlı işleri al (boş kenterleri ele)
-        if sec_400 is None and sec_800 is None:
+        if not date_iso or (sec_400 is None and sec_800 is None):
             continue
 
         norm_name = norm_horse_name(horse_name)
@@ -155,6 +167,7 @@ def merge_and_save_workouts(new_raw_by_horse: dict[str, list[dict]], keep_days: 
         except Exception:
             days_elapsed = 1
 
+    # 1. Eski kayıtları yaşlandır ve keep_days içindekileri tut
     merged: dict[str, dict] = {}
     for horse, info in existing.items():
         updated_days = info.get("last_days_ago", 99) + days_elapsed
@@ -162,30 +175,22 @@ def merge_and_save_workouts(new_raw_by_horse: dict[str, list[dict]], keep_days: 
             info["last_days_ago"] = updated_days
             merged[horse] = info
 
-    # 2. Yeni çekilen idmanları üstüne yaz / daha iyi dereceyle güncelle
+    # 2. Yeni çekilen idmanları daha iyi dereceleri koruyarak birleştir
     for horse_name, wlist in new_raw_by_horse.items():
         summary = compute_workout_bonus(wlist, today)
         if not summary:
             continue
         key = norm_horse_name(horse_name)
-        merged[key] = summary
-
-    output = {
-        "meta": {"updated": today.isoformat(), "horses": len(merged)},
-        "workouts": merged,
-    }
-    OUTPUT_JSON.write_text(
-        json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    print(f"Birleştirildi ve kaydedildi: {OUTPUT_JSON} ({len(merged)} at, {keep_days}g pencere)")
-
-    # 2. Yeni çekilen idmanları üstüne yaz / daha iyi dereceyle güncelle
-    for horse_name, wlist in new_raw_by_horse.items():
-        summary = compute_workout_bonus(wlist, today)
-        if not summary:
-            continue
-        key = norm_horse_name(horse_name)
-        merged[key] = summary
+        old = merged.get(key)
+        if old:
+            merged[key] = {
+                "last_days_ago": min(old.get("last_days_ago", 99), summary["last_days_ago"]),
+                "best_400": _pick_better_time(old.get("best_400"), summary.get("best_400")),
+                "best_800": _pick_better_time(old.get("best_800"), summary.get("best_800")),
+                "surface": summary["surface"] if summary["last_days_ago"] <= old.get("last_days_ago", 99) else old.get("surface", "K"),
+            }
+        else:
+            merged[key] = summary
 
     output = {
         "meta": {"updated": today.isoformat(), "horses": len(merged)},
