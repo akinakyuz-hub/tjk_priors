@@ -9,27 +9,37 @@ from pathlib import Path
 RESULTS_DIR = Path("tjk_results")
 OUTPUT_JSON = Path("fg_tjk_priors.json")
 
-# Bayesian shrinkage güven ağırlıkları (k ne kadar büyükse, az koşan isim o kadar genel ortalamaya çekilir)
+# Bayesian shrinkage güven ağırlıkları
 K_JOCKEY_SURFACE = 40.0
 K_TRAINER = 40.0
 K_DAM_SURFACE = 25.0
 
+# Türkçe -> ASCII dönüşüm tablosu (İ/ı/Ş/Ğ/Ü/Ö/Ç uyuşmazlıklarını önler)
+TR_TRANS = str.maketrans({
+    "İ": "I", "I": "I", "ı": "I", "i": "I",
+    "Ş": "S", "ş": "S",
+    "Ğ": "G", "ğ": "G",
+    "Ü": "U", "ü": "U",
+    "Ö": "O", "ö": "O",
+    "Ç": "C", "ç": "C",
+})
+
 
 def norm_key(text: str) -> str:
-    """Türkçe karakterleri ve boşlukları temizleyip standart eşleşme anahtarı üretir."""
+    """Türkçe karakterleri ASCII'ye çevirip boşlukları temizleyerek standart anahtar üretir."""
     if not text:
         return ""
-    s = text.upper().strip()
+    s = text.translate(TR_TRANS).upper().strip()
     s = re.sub(r"\bAP\b", "", s)
     s = re.sub(r"\s+", " ", s).strip()
     return s
 
 
 def detect_surface(header_line: str) -> str:
-    u = header_line.upper()
-    if "SENTETİK" in u or "SENTETIK" in u:
+    u = header_line.translate(TR_TRANS).upper()
+    if "SENTETIK" in u:
         return "S"
-    if "ÇİM" in u or "CIM" in u or "TURF" in u:
+    if "CIM" in u or "TURF" in u:
         return "Ç"
     return "K"
 
@@ -48,7 +58,58 @@ def parse_odds(raw_odds: str) -> float | None:
     return float(m.group(1).replace(",", ".")) if m else None
 
 
-def parse_result_csv(path: Path, stats: dict):
+def get_field_bucket(n: int) -> str:
+    if n <= 7:
+        return "small_<=7"
+    if n <= 11:
+        return "medium_8_11"
+    if n <= 14:
+        return "large_12_14"
+    return "huge_15+"
+
+
+def extract_city_from_filename(filename: str) -> str:
+    # Örn: "30.12.2026-Şanlıurfa-GunlukYarisSonuclari-TR.csv" -> "SANLIURFA"
+    parts = filename.split("-")
+    raw = parts[1].strip() if len(parts) >= 2 else "GENEL"
+    return norm_key(raw)
+
+
+def record_race_calibration(city: str, runners: list[dict], cal_stats: dict):
+    """
+    runners: [{'rank': int, 'agf': float|None, 'odds': float|None}, ...]
+    Her yarış bittiğinde 1 kez çağrılır.
+    """
+    if not runners:
+        return
+
+    agf_runners = [r for r in runners if r.get("agf") and r["agf"] > 0]
+    if not agf_runners:
+        return
+
+    winner = next((r for r in runners if r.get("rank") == 1), None)
+    if not winner:
+        return
+
+    fav = max(agf_runners, key=lambda r: r["agf"])
+    fav_won = 1 if fav is winner else 0
+    bucket = get_field_bucket(len(runners))
+
+    cal_stats["global_races"] += 1
+    cal_stats["global_fav_wins"] += fav_won
+
+    c = cal_stats["city_stats"][city]
+    c["races"] += 1
+    c["fav_wins"] += fav_won
+    if winner.get("odds") and winner["odds"] > 1.0:
+        c["winner_odds_sum"] += winner["odds"]
+
+    f = cal_stats["field_stats"][bucket]
+    f["races"] += 1
+    f["fav_wins"] += fav_won
+
+
+def parse_result_csv(path: Path, stats: dict, cal_stats: dict):
     """Tek bir TJK sonuç CSV dosyasını okuyup sayaçları ve kalibrasyon verisini günceller."""
     with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
         lines = [line.strip() for line in f if line.strip()]
@@ -60,12 +121,11 @@ def parse_result_csv(path: Path, stats: dict):
 
     for line in lines:
         cols = [c.strip() for c in line.split(";")]
-        upper = line.upper()
+        upper = line.translate(TR_TRANS).upper()
 
-        if re.match(r"^\d+\.\s*(KOSU|KOŞU)", upper):
-            # Önceki yarışı kalibrasyona kaydet
+        if re.match(r"^\d+\.\s*KOSU", upper):
             if race_runners:
-                record_race_calibration(city, race_runners)
+                record_race_calibration(city, race_runners, cal_stats)
                 race_runners = []
             current_surface = detect_surface(line)
             in_race = True
@@ -75,13 +135,14 @@ def parse_result_csv(path: Path, stats: dict):
             continue
 
         if len(cols) >= 10 and re.match(r"^\d+$", cols[0]):
-            if "(KOŞMAZ)" in upper or "(KOSMAZ)" in upper:
+            if "(KOSMAZ)" in upper:
                 continue
 
             rank = int(cols[0])
             is_win = 1 if rank == 1 else 0
 
-            # Sütun indeksleri: Anne=4, Jokey=6, Antrenör=8, AGF=10, Ganyan=11 (varsa)
+            # DİKKAT: Sütun indeksleri TJK CSV başlık satırına göre doğrulanmalıdır.
+            # Anne=4, Jokey=6, Antrenör=8, AGF=10, Ganyan=13 (farklıysa CSV başlığından kontrol et)
             dam = norm_key(cols[4]) if len(cols) > 4 else ""
             jockey = norm_key(cols[6]) if len(cols) > 6 else ""
             trainer = norm_key(cols[8]) if len(cols) > 8 else ""
@@ -107,89 +168,31 @@ def parse_result_csv(path: Path, stats: dict):
                 stats["dam_surface"][key][0] += is_win
                 stats["dam_surface"][key][1] += 1
 
-    # Dosyadaki son yarışı da kaydet
     if race_runners:
-        record_race_calibration(city, race_runners)
-        
+        record_race_calibration(city, race_runners, cal_stats)
+
+
 def bayesian_rate(wins: int, runs: int, prior_p: float, k: float) -> float:
     return round((wins + k * prior_p) / (runs + k), 4)
 
-def get_field_bucket(n: int) -> str:
-    if n <= 7:
-        return "small_<=7"
-    if n <= 11:
-        return "medium_8_11"
-    if n <= 14:
-        return "large_12_14"
-    return "huge_15+"
 
-
-def extract_city_from_filename(filename: str) -> str:
-    # Örn: "30.12.2026-Şanlıurfa-GunlukYarisSonuclari-TR.csv" -> "ŞANLIURFA"
-    parts = filename.split("-")
-    return parts[1].strip().upper() if len(parts) >= 2 else "GENEL"
-
-
-# --- Döngü dışında sayaçları tanımla ---
-global_races = 0
-global_fav_wins = 0
-city_stats = defaultdict(lambda: {"races": 0, "fav_wins": 0, "winner_odds_sum": 0.0})
-field_stats = defaultdict(lambda: {"races": 0, "fav_wins": 0})
-
-
-def record_race_calibration(city: str, runners: list[dict]):
-    """
-    runners: [{'rank': int, 'agf': float|None, 'odds': float|None}, ...]
-    Her yarış bittiğinde 1 kez çağrılır.
-    """
-    global global_races, global_fav_wins
-    if not runners:
-        return
-
-    # Sadece geçerli AGF verisi olan yarışları say
-    agf_runners = [r for r in runners if r.get("agf") and r["agf"] > 0]
-    if not agf_runners:
-        return
-
-    winner = next((r for r in runners if r.get("rank") == 1), None)
-    if not winner:
-        return
-
-    fav = max(agf_runners, key=lambda r: r["agf"])
-    fav_won = 1 if fav is winner else 0
-    bucket = get_field_bucket(len(runners))
-
-    global_races += 1
-    global_fav_wins += fav_won
-
-    c = city_stats[city]
-    c["races"] += 1
-    c["fav_wins"] += fav_won
-    if winner.get("odds") and winner["odds"] > 1.0:
-        c["winner_odds_sum"] += winner["odds"]
-
-    f = field_stats[bucket]
-    f["races"] += 1
-    f["fav_wins"] += fav_won
-
-
-def finalize_beta_multipliers(min_races: int = 40) -> dict:
+def finalize_beta_multipliers(cal_stats: dict, min_races: int = 40) -> dict:
     """
     Her şehir ve at sayısı grubu için Türkiye ortalamasına göre
     ölçülü Bayesian beta çarpanı üretir (0.85 - 1.12 bandında).
     """
+    global_races = cal_stats["global_races"]
+    global_fav_wins = cal_stats["global_fav_wins"]
     global_fav_rate = (global_fav_wins / global_races) if global_races > 0 else 0.30
 
     city_beta = {}
     city_report = {}
-    for city, st in sorted(city_stats.items()):
+    for city, st in sorted(cal_stats["city_stats"].items()):
         n = st["races"]
         if n < min_races:
             continue
-        # Küçük örneklemleri Türkiye ortalamasına doğru yumuşat (Bayesian shrinkage)
         smoothed_rate = (st["fav_wins"] + 25.0 * global_fav_rate) / (n + 25.0)
         raw_mult = smoothed_rate / max(0.05, global_fav_rate)
-        # Aşırı uçlara gitmemesi için yumuşak üs + güvenli bant
         mult = max(0.85, min(1.12, raw_mult ** 0.50))
         city_beta[city] = round(mult, 3)
         city_report[city] = {
@@ -200,7 +203,7 @@ def finalize_beta_multipliers(min_races: int = 40) -> dict:
         }
 
     field_size_beta = {}
-    for bucket, st in sorted(field_stats.items()):
+    for bucket, st in sorted(cal_stats["field_stats"].items()):
         n = st["races"]
         if n < min_races:
             continue
@@ -225,6 +228,12 @@ def main():
         "trainer": defaultdict(lambda: [0, 0]),
         "dam_surface": defaultdict(lambda: [0, 0]),
     }
+    cal_stats = {
+        "global_races": 0,
+        "global_fav_wins": 0,
+        "city_stats": defaultdict(lambda: {"races": 0, "fav_wins": 0, "winner_odds_sum": 0.0}),
+        "field_stats": defaultdict(lambda: {"races": 0, "fav_wins": 0}),
+    }
 
     if not RESULTS_DIR.exists():
         print(f"Klasör bulunamadı: {RESULTS_DIR}. Önce sonuç CSV'lerini buraya koyun.")
@@ -232,7 +241,7 @@ def main():
 
     files = sorted(RESULTS_DIR.glob("*.csv"))
     for fp in files:
-        parse_result_csv(fp, stats)
+        parse_result_csv(fp, stats, cal_stats)
 
     if stats["total_runs"] == 0:
         print("İşlenecek sonuç satırı bulunamadı.")
@@ -246,14 +255,13 @@ def main():
             "total_runs": stats["total_runs"],
             "global_win_rate": round(global_p, 4),
         },
-        # Flutter doğrudan bu sözlükleri okuyacak
         "jockey_surface": {},
         "trainer": {},
         "dam_surface": {},
     }
 
     for key, (w, n) in stats["jockey_surface"].items():
-        if n >= 5:  # aşırı gürültüyü kesmek için minimum koşu
+        if n >= 5:
             output["jockey_surface"][key] = bayesian_rate(w, n, global_p, K_JOCKEY_SURFACE)
 
     for key, (w, n) in stats["trainer"].items():
@@ -264,9 +272,7 @@ def main():
         if n >= 3:
             output["dam_surface"][key] = bayesian_rate(w, n, global_p, K_DAM_SURFACE)
 
-
-        
-    cal = finalize_beta_multipliers()
+    cal = finalize_beta_multipliers(cal_stats)
     output["calibration"] = cal
 
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
@@ -275,11 +281,8 @@ def main():
     print(
         f"Tamamlandı: {OUTPUT_JSON} ({len(files)} dosya, "
         f"global kazanma oranı: %{global_p*100:.2f}, "
-        f"kalibrasyon yarışı: {global_races})"
+        f"kalibrasyon yarışı: {cal_stats['global_races']})"
     )
-
-  
-
 
 
 if __name__ == "__main__":
